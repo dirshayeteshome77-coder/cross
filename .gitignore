@@ -1,8 +1,10 @@
 # dependencies
 node_modules/
 .next/
+.build-check*/
 out/
 dist/
+*.tsbuildinfo
 
 # env
 .env
@@ -15,6 +17,11 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+playwright-report/
+test-results/
+blob-report/
+.codex-handbook-dev.log
+.codex-*.png
 
 # OS
 .DS_Store

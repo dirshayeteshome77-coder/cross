@@ -3,8 +3,8 @@
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { authenticatedJsonFetch } from "@/lib/authenticated-api";
 import {
-  buildEvidenceStoragePath,
   deriveQuarterAndYear,
   EVIDENCE_BUCKET,
   EVIDENCE_TYPE_OPTIONS,
@@ -12,8 +12,7 @@ import {
 } from "@/lib/evidence";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
-  EvidenceItemInsertPayload,
-  EvidenceType,
+  DatabaseEvidenceType,
   LocationRow,
   ProgramTypeRow,
   TaxonomyRow,
@@ -21,11 +20,12 @@ import type {
 
 type UploadFormState = {
   title: string;
+  keywords: string;
   partnerId: string;
   themeId: string;
   locationId: string;
   programTypeId: string;
-  evidenceType: EvidenceType;
+  evidenceType: DatabaseEvidenceType;
   eventDate: string;
   notes: string;
 };
@@ -43,10 +43,12 @@ type SuccessState = {
   evidenceId: string;
   quarter: string;
   year: number;
+  evidenceType: DatabaseEvidenceType;
 };
 
 const initialFormState: UploadFormState = {
   title: "",
+  keywords: "",
   partnerId: "",
   themeId: "",
   locationId: "",
@@ -173,10 +175,13 @@ export function UploadEvidenceForm() {
     ? deriveQuarterAndYear(formState.eventDate)
     : null;
 
-  const currentFileAccept =
+  const selectedEvidenceTypeOption =
     EVIDENCE_TYPE_OPTIONS.find(
       (option) => option.value === formState.evidenceType,
-    )?.accept ?? "";
+    ) ?? EVIDENCE_TYPE_OPTIONS[0];
+
+  const currentFileAccept = selectedEvidenceTypeOption.accept;
+  const selectedEvidenceRequiresFile = selectedEvidenceTypeOption.requiresFile;
 
   const handleInputChange = <T extends keyof UploadFormState>(
     key: T,
@@ -186,6 +191,12 @@ export function UploadEvidenceForm() {
       ...current,
       [key]: value,
     }));
+  };
+
+  const handleEvidenceTypeChange = (value: DatabaseEvidenceType) => {
+    handleInputChange("evidenceType", value);
+    setSelectedFile(null);
+    setFileInputKey((current) => current + 1);
   };
 
   const resetForAnotherUpload = () => {
@@ -203,25 +214,8 @@ export function UploadEvidenceForm() {
 
     if (seedDataMissing) {
       setSubmitError(
-        "No Partners/Themes found. Add seed rows in Supabase (or use Settings in Slice 7).",
+        "No Partners/Themes found. Add seed rows in Supabase or create them in Settings.",
       );
-      return;
-    }
-
-    const fileValidationError = validateFileForEvidenceType(
-      selectedFile,
-      formState.evidenceType,
-    );
-
-    if (fileValidationError) {
-      setSubmitError(fileValidationError);
-      return;
-    }
-
-    const file = selectedFile;
-
-    if (!file) {
-      setSubmitError("A file is required for this evidence type.");
       return;
     }
 
@@ -231,78 +225,65 @@ export function UploadEvidenceForm() {
     }
 
     const evidenceId = crypto.randomUUID();
-    const { quarter, year } = deriveQuarterAndYear(formState.eventDate);
-    const storagePath = buildEvidenceStoragePath({
-      evidenceId,
-      year,
-      quarter,
-      partnerName: selectedPartner.name,
-      fileName: file.name,
-    });
+    const isNoteEvidence = formState.evidenceType === "note";
 
-    const payload: EvidenceItemInsertPayload = {
-      id: evidenceId,
-      title: formState.title.trim(),
-      notes: formState.notes.trim() || null,
-      partner_id: formState.partnerId,
-      theme_id: formState.themeId,
-      location_id: formState.locationId || null,
-      program_type_id: formState.programTypeId || null,
-      evidence_type: formState.evidenceType,
-      event_date: formState.eventDate,
-      quarter,
-      year,
-      verified: false,
-      storage_bucket: EVIDENCE_BUCKET,
-      storage_path: storagePath,
-      original_filename: file.name,
-      file_mime_type: file.type || "application/octet-stream",
-      file_size: file.size,
-    };
+    let fileForUpload: File | null = null;
+
+    if (!isNoteEvidence) {
+      const fileValidationError = validateFileForEvidenceType(
+        selectedFile,
+        formState.evidenceType,
+      );
+
+      if (fileValidationError) {
+        setSubmitError(fileValidationError);
+        return;
+      }
+
+      if (!selectedFile) {
+        setSubmitError("A file is required for this evidence type.");
+        return;
+      }
+
+      fileForUpload = selectedFile;
+    }
+
+    const payload = new FormData();
+    payload.set("id", evidenceId);
+    payload.set("title", formState.title.trim());
+    payload.set("keywords", formState.keywords.trim());
+    payload.set("notes", formState.notes.trim());
+    payload.set("partnerId", formState.partnerId);
+    payload.set("themeId", formState.themeId);
+    payload.set("locationId", formState.locationId);
+    payload.set("programTypeId", formState.programTypeId);
+    payload.set("eventDate", formState.eventDate);
+    payload.set("evidenceType", formState.evidenceType);
+
+    if (fileForUpload) {
+      payload.set("file", fileForUpload);
+    }
 
     setIsSubmitting(true);
 
     try {
-      const supabase = getSupabaseBrowserClient();
-      const uploadResult = await supabase.storage
-        .from(EVIDENCE_BUCKET)
-        .upload(storagePath, file, {
-          cacheControl: "3600",
-          contentType: payload.file_mime_type,
-          upsert: false,
-        });
-
-      if (uploadResult.error) {
-        throw new Error(
-          `Storage upload failed: ${uploadResult.error.message}. No database row was created.`,
-        );
-      }
-
-      const insertResult = await supabase
-        .from("evidence_items")
-        .insert(payload)
-        .select("id")
-        .single();
-
-      if (insertResult.error) {
-        const cleanupResult = await supabase.storage
-          .from(EVIDENCE_BUCKET)
-          .remove([storagePath]);
-
-        const cleanupNote = cleanupResult.error
-          ? ` Cleanup also failed, so the uploaded file may still exist at ${storagePath}.`
-          : " The uploaded file was removed after the insert failed.";
-
-        throw new Error(
-          `Database insert failed: ${insertResult.error.message}.${cleanupNote}`,
-        );
-      }
+      const uploadResult = await authenticatedJsonFetch<{
+        ok: boolean;
+        evidenceId: string;
+        quarter: string;
+        year: number;
+        evidenceType: DatabaseEvidenceType;
+      }>("/api/evidence/upload", {
+        method: "POST",
+        body: payload,
+      });
 
       resetForAnotherUpload();
       setSuccessState({
-        evidenceId: insertResult.data.id,
-        quarter,
-        year,
+        evidenceId: uploadResult.evidenceId,
+        quarter: uploadResult.quarter,
+        year: uploadResult.year,
+        evidenceType: uploadResult.evidenceType,
       });
     } catch (error) {
       const message =
@@ -322,8 +303,11 @@ export function UploadEvidenceForm() {
         <span className="eyebrow">Upload complete</span>
         <h2>Evidence saved</h2>
         <p>
-          The file upload and `evidence_items` insert both completed. The new
-          evidence record is ready for later library and verification work.
+          {successState.evidenceType === "note"
+            ? "The note evidence record was saved to Supabase SQL without a file upload."
+            : "The file upload and `evidence_items` insert both completed."}{" "}
+          The new evidence record is ready for later library and verification
+          work.
         </p>
 
         <div className="upload-success-card">
@@ -360,9 +344,9 @@ export function UploadEvidenceForm() {
       <span className="eyebrow">Slice 2</span>
       <h2>Upload Evidence</h2>
       <p>
-        Capture a file-backed evidence item, tag the required metadata, and save
-        both the file and record into Supabase using the approved CROSS data
-        model.
+        Capture evidence as an uploaded file or plain text note, tag required
+        metadata, and save the record into Supabase using the approved CROSS
+        data model.
       </p>
 
       {loadState.error ? (
@@ -376,8 +360,8 @@ export function UploadEvidenceForm() {
       {seedDataMissing ? (
         <div className="upload-alert upload-alert-warning" role="alert">
           <strong>
-            No Partners/Themes found. Add seed rows in Supabase (or use Settings
-            in Slice 7).
+            No Partners/Themes found. Add seed rows in Supabase or create them
+            in Settings.
           </strong>
           <Link href="/docs/20_SLICE_02_SETUP.md">How to fix</Link>
         </div>
@@ -395,6 +379,18 @@ export function UploadEvidenceForm() {
               required
               type="text"
               value={formState.title}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="keywords">Keywords</label>
+            <input
+              id="keywords"
+              maxLength={200}
+              onChange={(event) => handleInputChange("keywords", event.target.value)}
+              placeholder="Comma-separated keywords"
+              type="text"
+              value={formState.keywords}
             />
           </div>
 
@@ -452,9 +448,8 @@ export function UploadEvidenceForm() {
             <select
               id="evidenceType"
               onChange={(event) =>
-                handleInputChange(
-                  "evidenceType",
-                  event.target.value as EvidenceType,
+                handleEvidenceTypeChange(
+                  event.target.value as DatabaseEvidenceType,
                 )
               }
               required
@@ -468,19 +463,29 @@ export function UploadEvidenceForm() {
             </select>
           </div>
 
-          <div className="field">
-            <label htmlFor="fileUpload">File</label>
-            <input
-              accept={currentFileAccept}
-              id="fileUpload"
-              key={fileInputKey}
-              onChange={(event) =>
-                setSelectedFile(event.target.files?.[0] ?? null)
-              }
-              required
-              type="file"
-            />
-          </div>
+          {selectedEvidenceRequiresFile ? (
+            <div className="field">
+              <label htmlFor="fileUpload">File</label>
+              <input
+                accept={currentFileAccept}
+                id="fileUpload"
+                key={fileInputKey}
+                onChange={(event) =>
+                  setSelectedFile(event.target.files?.[0] ?? null)
+                }
+                required
+                type="file"
+              />
+            </div>
+          ) : (
+            <div className="upload-meta-card">
+              <h3>Note evidence</h3>
+              <p>
+                No file upload is required for <code>note</code> evidence.
+                Save will write only to <code>evidence_items</code>.
+              </p>
+            </div>
+          )}
 
           <div className="field">
             <label htmlFor="locationId">Location</label>
@@ -547,13 +552,14 @@ export function UploadEvidenceForm() {
           <div className="upload-meta-card">
             <h3>Storage bucket</h3>
             <p>
-              Files upload to <code>{EVIDENCE_BUCKET}</code> using the required
-              `evidence/YYYY/Q#/partner_slug/evidence_id/file` path pattern.
+              {selectedEvidenceRequiresFile
+                ? `Files upload to ${EVIDENCE_BUCKET} using the required evidence/YYYY/Q#/partner_slug/evidence_id/file path pattern.`
+                : "Note evidence does not create a Storage object. File metadata columns remain null."}
             </p>
           </div>
         </div>
 
-        {selectedFile ? (
+        {selectedEvidenceRequiresFile && selectedFile ? (
           <div className="upload-file-summary">
             <strong>Selected file</strong>
             <span>{selectedFile.name}</span>
@@ -574,7 +580,11 @@ export function UploadEvidenceForm() {
             disabled={isSubmitDisabled}
             type="submit"
           >
-            {isSubmitting ? "Uploading..." : "Save evidence"}
+            {isSubmitting
+              ? selectedEvidenceRequiresFile
+                ? "Uploading..."
+                : "Saving..."
+              : "Save evidence"}
           </button>
           <button
             className="button-secondary"

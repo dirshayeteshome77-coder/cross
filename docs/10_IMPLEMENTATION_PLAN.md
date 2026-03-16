@@ -1,20 +1,19 @@
 # 10 — IMPLEMENTATION PLAN
 
 ## Delivery model
-Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack limited to Next.js, Supabase, Power BI, GitHub, and Vercel. Do not introduce extra services, databases, auth providers, analytics tools, or AI APIs.
+Build CROSS in thin vertical slices from Slice 0 through Slice 6. Keep the stack limited to Next.js, Supabase, Power BI, GitHub, and Vercel. Do not introduce extra services, databases, auth providers, analytics tools beyond the approved Power BI embed, or AI APIs.
 
 ## Phases overview
 
 ### Slice 0 — Spec lock and schema confirmation
 **Goal**
-- Confirm the spec pack, table design, view design, storage bucket naming, and required environment variables before feature work deepens.
+- Confirm the spec pack, table design, storage bucket naming, and required environment variables before feature work deepens.
 
 **Pages/routes**
 - No new user-facing pages required.
 - Repository artifacts only:
   - `docs/`
   - `db/schema.sql`
-  - `db/views.sql`
 
 **Data flow**
 - Supabase reads: none in app.
@@ -24,13 +23,12 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 **Acceptance checklist**
 - Spec is locked to CROSS naming and approved stack only.
 - `evidence_items`, taxonomy tables, join table, and reporting draft structure are agreed.
-- Power BI views are drafted for `vw_evidence_flat`, `vw_verification_summary`, and `vw_quarter_summary`.
 - `.env.example` reflects the public values the app will need.
 - Regression baseline is documented before app features begin.
 
 ### Slice 1 — App shell and sign-in
 **Goal**
-- Ship the initial Next.js app shell with a sign-in page, left navigation, mock protection for `/app/*`, and placeholder module pages.
+- Ship the initial Next.js app shell with an email/password sign-in page, protected `/app/*` navigation, and placeholder module pages.
 
 **Pages/routes**
 - `/`
@@ -40,14 +38,14 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 - `/app/library`
 - `/app/verification`
 - `/app/reports`
-- `/app/analytics`
 - `/app/settings`
 
 **Data flow**
-- Supabase reads: none.
-- Supabase writes: none.
+- Supabase reads:
+  - auth session state only
+- Supabase writes:
+  - email/password sign-in request
 - Local state:
-  - `localStorage.cross_authed` controls temporary access to `/app/*`.
   - Sign-in form state stays client-side only.
   - Environment readiness is read from `process.env` through `lib/env.ts`.
 
@@ -55,11 +53,12 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 - Sign-in works.
 - `npm run dev` starts without errors.
 - `/signin` renders a simple email/password sign-in UI.
-- After mock sign-in, the app shell is visible.
+- No self-serve sign-up or Google OAuth path exists in MVP.
+- After sign-in, the app shell is visible.
 - Left navigation is visible on all `/app/*` pages.
 - Navigation works across all placeholder routes.
-- Sign out clears the mock session and returns to `/signin`.
-- No evidence upload, database write, or Power BI iframe logic exists yet.
+- Sign out clears the session and returns to `/signin`.
+- No evidence upload or database write logic exists yet.
 
 ### Slice 2 — Evidence intake and storage upload
 **Goal**
@@ -116,7 +115,7 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 
 **Acceptance checklist**
 - Evidence Library search + filters return correct items.
-- Search covers title, keywords if added, and narrative notes.
+- Search covers title, keywords, and narrative notes.
 - Filters support partner, theme, location, program type, date range or quarter, evidence type, verified status, and report-section mapping.
 - Newest-first sorting works by default.
 - Empty, loading, and error states are clear.
@@ -182,7 +181,13 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 **Acceptance checklist**
 - Quarterly Report Builder loads.
 - Report header includes quarter selector, date range, optional partner/theme filters, and draft actions.
-- All nine sections from the reporting spec are represented in the web UI.
+- All nine sections from `docs/01_QUARTERLY_REPORT_BUILDER.md` are represented in the web UI.
+- Tracking Indicators uses structured table-style rows.
+- Special Projects uses repeatable project rows.
+- Volunteers supports a completed mandates table plus volunteer narrative blocks.
+- Actions linked to thematics uses separate structured thematic sections.
+- Challenges & mitigations supports structured challenge/mitigation pairs plus recommendations.
+- Updates & next steps supports separate last-quarter and next-quarter bullet-style entries.
 - Draft save works.
 - Export output works in the agreed format.
 - Users can view evidence used for a report.
@@ -190,36 +195,13 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
   - After schema change: app still reads/writes `evidence_items`.
   - After UI change: upload + filters still work.
 
-### Slice 6 — Power BI views and analytics embed
+### Slice 6 — Settings, analytics embed, and polish
 **Goal**
-- Finalize analytics-facing views in Supabase and embed the approved Power BI publish-to-web report inside CROSS.
-
-**Pages/routes**
-- `/app/analytics`
-
-**Data flow**
-- Supabase reads:
-  - none directly in the app for analytics if Power BI is the only renderer
-  - Power BI reads `vw_evidence_flat`, `vw_verification_summary`, and `vw_quarter_summary` outside the app
-- Supabase writes: none in the app for this slice
-- Local state:
-  - iframe loading/error state
-
-**Acceptance checklist**
-- Analytics page loads the Power BI iframe.
-- `NEXT_PUBLIC_POWERBI_EMBED_URL` is read safely from environment configuration.
-- The embedded report renders within the app shell.
-- Dashboards remain limited to aggregated or non-sensitive information due to publish-to-web risk.
-- Regression checklist:
-  - After view change: Power BI dataset refresh still succeeds.
-  - After UI change: analytics page still loads.
-
-### Slice 7 — Settings and polish
-**Goal**
-- Add taxonomy CRUD and final app polish without expanding beyond the approved stack.
+- Add taxonomy CRUD, the approved Power BI embed page, and final app polish without expanding beyond the approved stack.
 
 **Pages/routes**
 - `/app/settings`
+- `/app/analytics`
 
 **Data flow**
 - Supabase reads:
@@ -228,7 +210,6 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
   - locations
   - program_types
   - report_sections
-  - evidence types if stored as taxonomy later
 - Supabase writes:
   - insert/update/deactivate taxonomy rows
 - Local state:
@@ -236,9 +217,12 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
   - table or list sorting/filter state
 
 **Acceptance checklist**
-- Settings supports managing partners, themes, locations, program types, report sections, and evidence types as approved.
+- Settings supports managing partners, themes, locations, program types, and report sections.
+- Evidence types remain fixed schema-backed reference values and are not CRUD-managed in MVP.
 - CRUD is simple, single-user, and does not introduce extra role logic.
 - Validation prevents broken dropdown values.
+- Analytics reads `NEXT_PUBLIC_POWERBI_EMBED_URL` and renders the approved Power BI Publish-to-web iframe.
+- Analytics shows a clean missing-config state when the Power BI embed URL is absent or blank.
 - Core flows still work end to end:
   - sign in
   - upload
@@ -249,12 +233,11 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
   - export
 - Regression checklist:
   - After schema change: app still reads/writes `evidence_items`.
-  - After view change: Power BI dataset refresh still succeeds.
   - After UI change: upload + filters still work.
 
 ## Exact route map
 - `/` -> redirect to `/signin`
-- `/signin` -> email/password sign-in UI with temporary mock login for Slice 1
+- `/signin` -> email/password sign-in UI only
 - `/app/home` -> shell landing page and environment readiness overview
 - `/app/upload` -> evidence intake and file upload workflow
 - `/app/library` -> evidence search, filter, and browse list
@@ -262,14 +245,15 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 - `/app/verification` -> unverified evidence queue and quick review actions
 - `/app/reports` -> quarterly report builder list or landing state
 - `/app/reports/[id]` -> report draft editor if route-level draft editing is needed
-- `/app/analytics` -> Power BI iframe embed
 - `/app/settings` -> taxonomy management
+- `/app/analytics` -> Power BI Publish-to-web iframe only
 
 ## Data flow summary by concern
 
 ### Authentication
-- Slice 1: local browser state only using `localStorage.cross_authed`.
-- Later target: Supabase-backed email/password sign-in UI, still within the single-user model and approved stack.
+- Supabase-backed email/password sign-in only.
+- Single-user access model.
+- No Google OAuth or self-serve sign-up in MVP.
 
 ### Evidence files
 - Upload selected in browser on `/app/upload`.
@@ -288,12 +272,9 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 
 ### Quarterly reports
 - Section editing state lives locally while drafting.
-- Persisted draft state is written to `report_drafts`.
+- Persisted draft state is written to `report_drafts.content_json`.
+- Structure is locked by `docs/01_QUARTERLY_REPORT_BUILDER.md`.
 - Evidence suggestions are read from filtered evidence records and linked as references.
-
-### Analytics
-- Power BI reads Supabase SQL outside the app.
-- The app only reads `NEXT_PUBLIC_POWERBI_EMBED_URL` and renders the iframe on `/app/analytics`.
 
 ## Environment variables
 - `NEXT_PUBLIC_SUPABASE_URL`
@@ -303,13 +284,35 @@ Build CROSS in thin vertical slices from Slice 0 through Slice 7. Keep the stack
 - `SUPABASE_SERVICE_ROLE_KEY`
   - Server-side only. Use only if a later slice truly requires secure server actions.
 - `NEXT_PUBLIC_POWERBI_EMBED_URL`
-  - Required once the analytics iframe is enabled.
+  - Required for the `/app/analytics` Power BI Publish-to-web iframe.
 
 ## Open decisions and blockers
 - None block Slice 1.
 - Future integration work will require:
   - live Supabase project credentials
   - confirmation of any initial taxonomy seed values
-  - a final Power BI publish-to-web URL
 
 These are prerequisites for later slices, not reasons to delay the current scaffold.
+
+## Final signoff status
+- Date: 2026-03-08
+- Repo implementation is aligned to the locked MVP spec in `docs/00_GOLD_STANDARD_SPEC.md`, the canonical report builder structure in `docs/01_QUARTERLY_REPORT_BUILDER.md`, and the acceptance contract in `docs/04_QA_ACCEPTANCE.md`.
+- Slice implementation is complete through Slice 6.
+- Local regression gate passes with `npm run check`.
+- Remaining completion work is environment-side only:
+  - apply schema and migrations in the target Supabase project
+  - apply `db/views.sql` in the target Supabase project
+  - seed taxonomy data
+  - publish the Power BI report and set `NEXT_PUBLIC_POWERBI_EMBED_URL`
+  - verify auth, storage, RLS, and REST exposure in the live project
+  - run end-to-end UAT before deployment
+
+## Post-MVP path
+- After MVP environment validation, continue with the North Star enhancement plan in `docs/14_NORTH_STAR_ENHANCEMENT_PLAN.md`.
+- That plan is the canonical next-phase workflow for improving:
+  - stronger search and ranking
+  - verified-first retrieval
+  - scalable report evidence selection
+  - operational dashboard and reporting readiness
+- Phase 5 live benchmark/signoff execution is documented in `docs/15_NORTH_STAR_SIGNOFF.md`.
+- The final step-by-step project completion path is documented in `docs/17_FINAL_COMPLETION_WORK_PLAN.md`.

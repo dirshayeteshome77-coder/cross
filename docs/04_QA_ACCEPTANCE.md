@@ -1,23 +1,62 @@
 # 04 — QA & ACCEPTANCE (MVP)
 ## Core acceptance criteria
-- Sign-in works.
+- Email/password sign-in works for the provisioned Supabase user.
+- No Google OAuth or self-serve sign-up path is present in MVP.
+- `/app/*` routes require an authenticated Supabase session.
 - Evidence upload works for: photo/pdf/docx/xlsx.
+- Note evidence save works without file upload (`evidence_type='note'` with null storage fields).
 - Uploaded files are stored in Supabase Storage and downloadable.
 - Required metadata enforced at form + database constraints.
 - Quarter and year are derived correctly from Event Date using CROSS reporting quarters: Q1 Apr-Jun, Q2 Jul-Sep, Q3 Oct-Dec, Q4 Jan-Mar with Q4 assigned to the previous reporting year.
 - Storage path follows `evidence/{YYYY}/{Q#}/{partner_slug}/{evidence_id}/{original_filename}`.
 - Upload page blocks submit and explains how to seed Supabase when Partners or Themes are missing.
 - If SQL insert fails after upload, the app attempts to delete the uploaded file.
+- Evidence file upload + metadata insert execute through server API routes with bearer-token auth.
 - Evidence Library search + filters return correct items.
-- Evidence Library search matches title and notes.
+- Evidence Library search matches title, keywords, and notes.
 - Evidence Library filters apply correctly for year, quarter, partner, theme, location, program type, evidence type, and verified status.
 - Evidence Library rows render newest-first by `created_at`.
 - Evidence Library pagination works and total count remains consistent across pages.
 - Evidence Library does not crash when joined display names are missing; it falls back to IDs.
-- Quarterly Report Builder loads, saves a draft, and exports output.
-- Analytics page loads the Power BI iframe.
+- Evidence detail route `/app/library/[id]` loads a single record and supports metadata edits.
+- Evidence detail saves verification status, verification note, and derived quarter/year changes from Event Date updates.
+- Evidence detail saves `evidence_item_report_sections` mappings from multi-select report section checkboxes.
+- Verification queue `/app/verification` lists only unverified evidence and supports quick verify actions.
+- Quick verify writes `verified=true`, `verified_at`, optional `verification_note`, and removes the item from queue results.
+- Evidence detail save and verification quick actions execute through server API routes with bearer-token auth.
+- Quarterly Report Builder draft hub `/app/reports` loads existing drafts and can create a new draft.
+- Quarterly Report Builder draft route `/app/reports/[id]` loads draft data and taxonomy filters.
+- Report header supports quarter/year, date-range, optional partner/theme filters, and draft save.
+- All 9 report sections follow the canonical structure in `docs/01_QUARTERLY_REPORT_BUILDER.md` and persist to `report_drafts.content_json`.
+- Tracking Indicators uses structured table-style rows.
+- Special Projects uses repeatable project rows.
+- Volunteers supports a completed mandates table plus volunteer narrative blocks.
+- Actions linked to thematics supports separate structured thematic sections.
+- Challenges & mitigations supports structured challenge/mitigation pairs plus recommendations.
+- Updates & next steps supports separate last-quarter and next-quarter bullet-style entries.
+- Report draft export downloads HTML output for the current draft content.
+- Report draft shows scoped evidence list and section evidence pickers based on quarter/year + optional filters.
+- Report draft create/save actions execute through server API routes with bearer-token auth.
+- `/app/analytics` renders an in-app analytics dashboard without requiring Power BI configuration.
+- Settings page loads taxonomy rows for partners, themes, locations, program types, and report sections.
+- Settings supports create + edit + activate/deactivate updates for taxonomy rows.
+- Settings supports optional `locations.parent_id` selection and `report_sections.sort_order` editing.
+- Settings shows evidence-type options as schema-backed fixed values (reference only in MVP) and does not CRUD-manage them.
+- Settings create/update actions execute through server API routes with bearer-token auth.
+- With RLS enabled, authenticated users can read taxonomy/evidence/report-draft data needed by app views.
+- With RLS enabled, taxonomy and report/evidence write actions execute through authenticated server API routes.
+- Supabase REST Data API exposes the core `public` relations used by the app after migrations are applied.
+- With RLS enabled, unauthenticated requests cannot access protected app data or upload to Storage bucket `evidence`.
+- After migrations `20260306_005`, `20260306_006`, and `20260306_007`, authenticated direct browser writes to `evidence_items`, `report_drafts`, taxonomy tables, and Storage objects are blocked and must use server routes.
+- After migration `20260308_008`, `authenticated` and `service_role` retain the schema/table grants required for PostgREST to surface CROSS relations in `/rest/v1/`.
 
 ## Regression checklist
+- `npm run check` passes locally (lint + test + build).
+- Optional Playwright smoke test passes (`npm run test:e2e:smoke`) when `CROSS_E2E_EMAIL` and `CROSS_E2E_PASSWORD` are configured.
+- Optional North Star benchmark passes (`npm run test:e2e:north-star`) when benchmark env vars are configured.
+- If smoke credentials are not configured, `npm run test:e2e:smoke` exits with `1 skipped` (expected).
+- If benchmark env vars are not configured, `npm run test:e2e:north-star` exits with `1 skipped` (expected).
+- API payload contract tests pass for auth token parsing and server write payload parsers (evidence upload/create/detail/verify, report drafts, settings taxonomy).
+- Route-level API tests pass with mocked dependencies for `/api/evidence/create`, `/api/evidence/upload`, `/api/evidence/[id]/detail`, `/api/evidence/[id]/verify`, `/api/reports/drafts`, `/api/reports/drafts/[id]`, and `/api/settings/taxonomy` (status-code and core success/failure paths).
 - After schema change: app still reads/writes evidence_items.
-- After view change: Power BI dataset refresh still succeeds.
 - After UI change: upload + filters still work.

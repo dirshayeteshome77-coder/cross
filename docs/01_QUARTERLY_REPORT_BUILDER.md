@@ -1,5 +1,14 @@
 # 01 — QUARTERLY REPORT BUILDER (WEB STRUCTURE)
-This document defines the exact web form structure for the Quarterly Narrative Report Builder in CROSS, derived from the provided quarterly reporting template.
+This document defines the canonical web form structure for the Quarterly Narrative Report Builder in CROSS, derived from the provided quarterly reporting template.
+
+This file is the source of truth for:
+- the report-builder UI structure
+- the shape persisted into `report_drafts.content_json`
+- the Slice 5 acceptance criteria in `docs/04_QA_ACCEPTANCE.md`
+
+MVP note:
+- "Rich text" in this document means multiline narrative input with preserved line breaks.
+- CROSS does not require an external WYSIWYG editor for MVP.
 
 ## Page Header
 - Report Title: Quarterly Country Report

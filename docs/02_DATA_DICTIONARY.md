@@ -24,7 +24,9 @@ This is the initial data dictionary for CROSS. Update as you finalize the Supaba
 ### evidence_items
 - id (uuid, PK)
 - title (text, required)
+- keywords (text, optional; free-text or comma-separated search terms)
 - notes (text, optional)
+- search_document (tsvector, generated internal search index over title/keywords/notes)
 - partner_id (uuid, FK partners, required)
 - theme_id (uuid, FK themes, required)
 - location_id (uuid, FK locations, optional)

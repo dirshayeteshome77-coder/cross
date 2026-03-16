@@ -4,17 +4,12 @@ const features = [
   {
     title: "Evidence capture",
     description:
-      "Slice 2 will add structured intake forms, required metadata, and Supabase Storage uploads.",
+      "Structured intake forms, required metadata, and Storage-backed uploads keep evidence organized.",
   },
   {
     title: "Reporting workflow",
     description:
       "Quarterly reporting stays aligned to the approved template with structured sections and evidence references.",
-  },
-  {
-    title: "Analytics boundary",
-    description:
-      "Power BI remains outside the app and will be embedded only through the approved publish-to-web iframe route.",
   },
 ];
 
@@ -32,11 +27,19 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
     <main className="signin-shell">
       <section className="signin-card">
         <div className="signin-panel">
-          <span className="eyebrow">CROSS</span>
+          <span className="eyebrow">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              alt=""
+              className="eyebrow-icon"
+              src="/brand/crossroads-international-logo.svg"
+            />
+            CROSS
+          </span>
           <h1>Centralize evidence and keep reporting organized.</h1>
           <p className="lede">
             CROSS is the single-user workspace for organized stories, evidence
-            verification, quarterly narratives, and embedded Power BI reporting.
+            verification, and quarterly narratives.
           </p>
 
           <div className="feature-list">
@@ -53,8 +56,8 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
           <header className="panel-heading">
             <h2>Sign in</h2>
             <p>
-              Use the temporary Slice 1 login to enter the app shell. Real
-              Supabase authentication is deferred to a later slice.
+              Use your CROSS email and password to access the protected app
+              workspace.
             </p>
           </header>
 

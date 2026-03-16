@@ -1,80 +1,94 @@
 "use client";
 
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { fetchEvidenceLibrary, type LibraryFilters } from "@/lib/evidenceLibrary";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import type {
-  EvidenceLibraryRow,
-  EvidenceType,
-  LocationRow,
-  ProgramTypeRow,
-  QuarterLabel,
-  TaxonomyRow,
-} from "@/lib/supabase/types";
+import {
+  createEvidenceLibraryFileUrl,
+  fetchEvidenceLibrary,
+  fetchEvidenceLibraryFilterOptions,
+  hasEvidenceLibraryFile,
+  type EvidenceLibraryFilterOptions,
+  type EvidenceLibraryRecord,
+  type EvidenceLibrarySummary,
+  type LibraryFilters,
+} from "@/lib/evidenceLibrary";
+import type { DatabaseEvidenceType, QuarterLabel } from "@/lib/supabase/types";
 
 type LibraryUiFilters = {
   q: string;
-  year: string;
-  quarter: "" | QuarterLabel;
   partnerId: string;
   themeId: string;
   locationId: string;
   programTypeId: string;
-  evidenceType: "" | EvidenceType | "note";
+  quarter: "" | QuarterLabel;
+  year: string;
+  quality: "all" | "missingKeywords" | "missingReportMapping";
+  evidenceType: "" | DatabaseEvidenceType;
   verified: "all" | "verified" | "unverified";
+  reportSection: string;
   page: number;
   pageSize: number;
 };
 
-type TaxonomyOptionsState = {
-  partners: TaxonomyRow[];
-  themes: TaxonomyRow[];
-  locations: LocationRow[];
-  programTypes: ProgramTypeRow[];
-  available: {
-    partners: boolean;
-    themes: boolean;
-    locations: boolean;
-    programTypes: boolean;
-  };
-};
+type FileActionState = {
+  evidenceId: string;
+  mode: "open" | "download";
+} | null;
 
 const defaultFilters: LibraryUiFilters = {
   q: "",
-  year: "",
-  quarter: "",
   partnerId: "",
   themeId: "",
   locationId: "",
   programTypeId: "",
+  quarter: "",
+  year: "",
+  quality: "all",
   evidenceType: "",
   verified: "all",
+  reportSection: "",
   page: 1,
   pageSize: 25,
 };
 
-async function fetchTaxonomyOptions<T extends TaxonomyRow | LocationRow | ProgramTypeRow>(
-  table: "partners" | "themes" | "locations" | "program_types",
-) {
-  const supabase = getSupabaseBrowserClient();
-  const result = await supabase
-    .from(table)
-    .select("*")
-    .eq("active", true)
-    .order("name");
+const emptyOptions: EvidenceLibraryFilterOptions = {
+  partners: [],
+  themes: [],
+  locations: [],
+  programTypes: [],
+  years: [],
+  reportSections: [],
+};
 
-  if (result.error) {
-    return {
-      rows: [] as T[],
-      available: false,
-    };
-  }
+const quarterOptions: Array<{ value: QuarterLabel; label: string }> = [
+  { value: "Q1", label: "Q1 (Apr-Jun)" },
+  { value: "Q2", label: "Q2 (Jul-Sep)" },
+  { value: "Q3", label: "Q3 (Oct-Dec)" },
+  { value: "Q4", label: "Q4 (Jan-Mar)" },
+];
 
-  return {
-    rows: (result.data ?? []) as T[],
-    available: true,
-  };
-}
+const evidenceTypeOptions: Array<{ value: DatabaseEvidenceType; label: string }> = [
+  { value: "photo", label: "Photo" },
+  { value: "pdf", label: "PDF" },
+  { value: "docx", label: "DOCX" },
+  { value: "xlsx", label: "XLSX" },
+  { value: "note", label: "Note" },
+];
+
+const qualityOptions: Array<{ value: LibraryUiFilters["quality"]; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "missingKeywords", label: "Missing keywords" },
+  { value: "missingReportMapping", label: "Unmapped report sections" },
+];
+
+const emptySummary: EvidenceLibrarySummary = {
+  total: 0,
+  verified: 0,
+  unverified: 0,
+  missingKeywords: 0,
+  missingReportMapping: 0,
+};
 
 function formatDisplayDate(value: string) {
   const date = new Date(value);
@@ -90,86 +104,201 @@ function formatDisplayDate(value: string) {
   }).format(date);
 }
 
+function formatFileSize(fileSize: number | null) {
+  if (fileSize === null || fileSize < 0) {
+    return null;
+  }
+
+  if (fileSize < 1024) {
+    return `${fileSize} B`;
+  }
+
+  if (fileSize < 1024 * 1024) {
+    return `${(fileSize / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(fileSize / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function truncateText(value: string | null, maxLength: number) {
+  if (!value) {
+    return null;
+  }
+
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  return `${value.slice(0, maxLength).trimEnd()}...`;
+}
+
 function getVerifiedBadgeClass(verified: boolean) {
   return verified ? "status-ready" : "status-pending";
 }
 
+function isQuarterLabel(value: string | null): value is QuarterLabel {
+  return value === "Q1" || value === "Q2" || value === "Q3" || value === "Q4";
+}
+
+function isEvidenceType(value: string | null): value is DatabaseEvidenceType {
+  return (
+    value === "photo" ||
+    value === "pdf" ||
+    value === "docx" ||
+    value === "xlsx" ||
+    value === "note"
+  );
+}
+
 export default function LibraryPage() {
   const [filters, setFilters] = useState<LibraryUiFilters>(defaultFilters);
-  const [libraryRows, setLibraryRows] = useState<EvidenceLibraryRow[]>([]);
+  const [options, setOptions] = useState<EvidenceLibraryFilterOptions>(emptyOptions);
+  const [rows, setRows] = useState<EvidenceLibraryRecord[]>([]);
   const [count, setCount] = useState(0);
+  const [summary, setSummary] = useState<EvidenceLibrarySummary>(emptySummary);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [taxonomyError, setTaxonomyError] = useState<string | null>(null);
-  const [taxonomyState, setTaxonomyState] = useState<TaxonomyOptionsState>({
-    partners: [],
-    themes: [],
-    locations: [],
-    programTypes: [],
-    available: {
-      partners: true,
-      themes: true,
-      locations: true,
-      programTypes: true,
-    },
-  });
+  const [optionWarning, setOptionWarning] = useState<string | null>(null);
+  const [fileActionState, setFileActionState] = useState<FileActionState>(null);
+  const [fileActionError, setFileActionError] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(filters.q);
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const requestedQuality = searchParams.get("quality");
+    const requestedQuery = searchParams.get("q");
+    const requestedPartnerId = searchParams.get("partnerId");
+    const requestedThemeId = searchParams.get("themeId");
+    const requestedLocationId = searchParams.get("locationId");
+    const requestedProgramTypeId = searchParams.get("programTypeId");
+    const requestedQuarter = searchParams.get("quarter");
+    const requestedYear = searchParams.get("year");
+    const requestedEvidenceType = searchParams.get("evidenceType");
+    const requestedVerified = searchParams.get("verified");
+    const requestedReportSection = searchParams.get("reportSection");
+
+    setFilters((current) => {
+      let changed = false;
+      const next: LibraryUiFilters = { ...current };
+
+      if (
+        requestedQuality === "missingKeywords" ||
+        requestedQuality === "missingReportMapping" ||
+        requestedQuality === "all"
+      ) {
+        if (next.quality !== requestedQuality) {
+          next.quality = requestedQuality;
+          changed = true;
+        }
+      }
+
+      if (requestedQuery !== null && requestedQuery !== next.q) {
+        next.q = requestedQuery;
+        changed = true;
+      }
+
+      if (requestedPartnerId !== null && requestedPartnerId !== next.partnerId) {
+        next.partnerId = requestedPartnerId;
+        changed = true;
+      }
+
+      if (requestedThemeId !== null && requestedThemeId !== next.themeId) {
+        next.themeId = requestedThemeId;
+        changed = true;
+      }
+
+      if (requestedLocationId !== null && requestedLocationId !== next.locationId) {
+        next.locationId = requestedLocationId;
+        changed = true;
+      }
+
+      if (
+        requestedProgramTypeId !== null &&
+        requestedProgramTypeId !== next.programTypeId
+      ) {
+        next.programTypeId = requestedProgramTypeId;
+        changed = true;
+      }
+
+      if (isQuarterLabel(requestedQuarter) && requestedQuarter !== next.quarter) {
+        next.quarter = requestedQuarter;
+        changed = true;
+      }
+
+      if (requestedYear !== null) {
+        const normalizedYear = requestedYear.trim();
+
+        if (/^\d{4}$/.test(normalizedYear) && normalizedYear !== next.year) {
+          next.year = normalizedYear;
+          changed = true;
+        }
+      }
+
+      if (
+        isEvidenceType(requestedEvidenceType) &&
+        requestedEvidenceType !== next.evidenceType
+      ) {
+        next.evidenceType = requestedEvidenceType;
+        changed = true;
+      }
+
+      if (
+        (requestedVerified === "all" ||
+          requestedVerified === "verified" ||
+          requestedVerified === "unverified") &&
+        requestedVerified !== next.verified
+      ) {
+        next.verified = requestedVerified;
+        changed = true;
+      }
+
+      if (
+        requestedReportSection !== null &&
+        requestedReportSection !== next.reportSection
+      ) {
+        next.reportSection = requestedReportSection;
+        changed = true;
+      }
+
+      if (!changed) {
+        return current;
+      }
+
+      return {
+        ...next,
+        page: 1,
+      };
+    });
+  }, [searchParams]);
 
   useEffect(() => {
     let isActive = true;
 
-    async function loadTaxonomies() {
+    async function loadOptions() {
       try {
-        const [partners, themes, locations, programTypes] = await Promise.all([
-          fetchTaxonomyOptions<TaxonomyRow>("partners"),
-          fetchTaxonomyOptions<TaxonomyRow>("themes"),
-          fetchTaxonomyOptions<LocationRow>("locations"),
-          fetchTaxonomyOptions<ProgramTypeRow>("program_types"),
-        ]);
+        const nextOptions = await fetchEvidenceLibraryFilterOptions();
 
         if (!isActive) {
           return;
         }
 
-        setTaxonomyState({
-          partners: partners.rows,
-          themes: themes.rows,
-          locations: locations.rows,
-          programTypes: programTypes.rows,
-          available: {
-            partners: partners.available,
-            themes: themes.available,
-            locations: locations.available,
-            programTypes: programTypes.available,
-          },
-        });
-
-        const missingTables = [
-          !partners.available ? "partners" : null,
-          !themes.available ? "themes" : null,
-          !locations.available ? "locations" : null,
-          !programTypes.available ? "program_types" : null,
-        ].filter(Boolean);
-
-        setTaxonomyError(
-          missingTables.length > 0
-            ? `Some taxonomy filters are unavailable and were skipped: ${missingTables.join(", ")}.`
-            : null,
-        );
+        setOptions(nextOptions);
+        setOptionWarning(null);
       } catch (error) {
         if (!isActive) {
           return;
         }
 
-        setTaxonomyError(
+        setOptions(emptyOptions);
+        setOptionWarning(
           error instanceof Error
             ? error.message
-            : "Taxonomy filters could not be loaded.",
+            : "Library filters could not be loaded from vw_evidence_flat.",
         );
       }
     }
 
-    void loadTaxonomies();
+    void loadOptions();
 
     return () => {
       isActive = false;
@@ -185,8 +314,10 @@ export default function LibraryPage() {
       themeId: filters.themeId || undefined,
       locationId: filters.locationId || undefined,
       programTypeId: filters.programTypeId || undefined,
+      quality: filters.quality,
       evidenceType: filters.evidenceType || undefined,
       verified: filters.verified,
+      reportSection: filters.reportSection || undefined,
       page: filters.page,
       pageSize: filters.pageSize,
     }),
@@ -196,7 +327,7 @@ export default function LibraryPage() {
   useEffect(() => {
     let isActive = true;
 
-    async function loadLibrary() {
+    async function loadRows() {
       setIsLoading(true);
       setErrorMessage(null);
 
@@ -207,20 +338,22 @@ export default function LibraryPage() {
           return;
         }
 
-        setLibraryRows(result.rows);
+        setRows(result.rows);
         setCount(result.count);
+        setSummary(result.summary);
       } catch (error) {
         if (!isActive) {
           return;
         }
 
+        setRows([]);
+        setCount(0);
+        setSummary(emptySummary);
         setErrorMessage(
           error instanceof Error
             ? error.message
-            : "Evidence Library could not load.",
+            : "Evidence Library could not load from vw_evidence_flat.",
         );
-        setLibraryRows([]);
-        setCount(0);
       } finally {
         if (isActive) {
           setIsLoading(false);
@@ -228,7 +361,7 @@ export default function LibraryPage() {
       }
     }
 
-    void loadLibrary();
+    void loadRows();
 
     return () => {
       isActive = false;
@@ -249,7 +382,41 @@ export default function LibraryPage() {
   };
 
   const clearFilters = () => {
-    setFilters({ ...defaultFilters });
+    setFilters(defaultFilters);
+  };
+
+  const handleFileAction = async (
+    row: EvidenceLibraryRecord,
+    mode: "open" | "download",
+  ) => {
+    setFileActionState({
+      evidenceId: row.evidence_id,
+      mode,
+    });
+    setFileActionError(null);
+
+    try {
+      const signedUrl = await createEvidenceLibraryFileUrl(row);
+
+      if (mode === "open") {
+        window.open(signedUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      const link = document.createElement("a");
+      link.href = signedUrl;
+      link.download =
+        row.original_filename ?? `${row.title.replace(/\s+/g, "_")}.${row.evidence_type}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      setFileActionError(
+        error instanceof Error ? error.message : "File access failed.",
+      );
+    } finally {
+      setFileActionState(null);
+    }
   };
 
   return (
@@ -257,8 +424,9 @@ export default function LibraryPage() {
       <span className="eyebrow">Slice 3</span>
       <h2>Evidence Library</h2>
       <p>
-        Browse uploaded evidence in a read-only list with search, filters,
-        newest-first ordering, and pagination aligned to the CROSS library spec.
+        Search and filter evidence from <code>vw_evidence_flat</code>, then open a
+        record to edit metadata, report-section mapping, and verification details.
+        Results are sorted newest first by event date.
       </p>
 
       <div className="library-filter-panel">
@@ -268,22 +436,79 @@ export default function LibraryPage() {
             <input
               id="library-q"
               onChange={(event) => updateFilter("q", event.target.value)}
-              placeholder="Search title or notes"
+              placeholder="Search title, keywords, notes, or report sections"
               type="search"
               value={filters.q}
             />
+            <p className="helper">
+              Search matches evidence title, keywords, narrative notes, and report-section names.
+            </p>
           </div>
 
           <div className="field">
-            <label htmlFor="library-year">Year</label>
-            <input
-              id="library-year"
-              inputMode="numeric"
-              onChange={(event) => updateFilter("year", event.target.value)}
-              placeholder="2026"
-              type="number"
-              value={filters.year}
-            />
+            <label htmlFor="library-partner">Partner</label>
+            <select
+              id="library-partner"
+              onChange={(event) => updateFilter("partnerId", event.target.value)}
+              value={filters.partnerId}
+            >
+              <option value="">All</option>
+              {options.partners.map((partner) => (
+                <option key={partner.value} value={partner.value}>
+                  {partner.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="library-theme">Theme</label>
+            <select
+              id="library-theme"
+              onChange={(event) => updateFilter("themeId", event.target.value)}
+              value={filters.themeId}
+            >
+              <option value="">All</option>
+              {options.themes.map((theme) => (
+                <option key={theme.value} value={theme.value}>
+                  {theme.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="library-location">Location</label>
+            <select
+              id="library-location"
+              onChange={(event) => updateFilter("locationId", event.target.value)}
+              value={filters.locationId}
+            >
+              <option value="">All</option>
+              {options.locations.map((location) => (
+                <option key={location.value} value={location.value}>
+                  {location.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="library-program-type">Program Type</label>
+            <select
+              id="library-program-type"
+              onChange={(event) =>
+                updateFilter("programTypeId", event.target.value)
+              }
+              value={filters.programTypeId}
+            >
+              <option value="">All</option>
+              {options.programTypes.map((programType) => (
+                <option key={programType.value} value={programType.value}>
+                  {programType.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="field">
@@ -296,88 +521,29 @@ export default function LibraryPage() {
               value={filters.quarter}
             >
               <option value="">All</option>
-              <option value="Q1">Q1 (Apr-Jun)</option>
-              <option value="Q2">Q2 (Jul-Sep)</option>
-              <option value="Q3">Q3 (Oct-Dec)</option>
-              <option value="Q4">Q4 (Jan-Mar)</option>
+              {quarterOptions.map((quarter) => (
+                <option key={quarter.value} value={quarter.value}>
+                  {quarter.label}
+                </option>
+              ))}
             </select>
           </div>
 
-          {taxonomyState.available.partners ? (
-            <div className="field">
-              <label htmlFor="library-partner">Partner</label>
-              <select
-                id="library-partner"
-                onChange={(event) => updateFilter("partnerId", event.target.value)}
-                value={filters.partnerId}
-              >
-                <option value="">All</option>
-                {taxonomyState.partners.map((partner) => (
-                  <option key={partner.id} value={partner.id}>
-                    {partner.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-
-          {taxonomyState.available.themes ? (
-            <div className="field">
-              <label htmlFor="library-theme">Theme</label>
-              <select
-                id="library-theme"
-                onChange={(event) => updateFilter("themeId", event.target.value)}
-                value={filters.themeId}
-              >
-                <option value="">All</option>
-                {taxonomyState.themes.map((theme) => (
-                  <option key={theme.id} value={theme.id}>
-                    {theme.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-
-          {taxonomyState.available.locations ? (
-            <div className="field">
-              <label htmlFor="library-location">Location</label>
-              <select
-                id="library-location"
-                onChange={(event) =>
-                  updateFilter("locationId", event.target.value)
-                }
-                value={filters.locationId}
-              >
-                <option value="">All</option>
-                {taxonomyState.locations.map((location) => (
-                  <option key={location.id} value={location.id}>
-                    {location.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-
-          {taxonomyState.available.programTypes ? (
-            <div className="field">
-              <label htmlFor="library-program-type">Program Type</label>
-              <select
-                id="library-program-type"
-                onChange={(event) =>
-                  updateFilter("programTypeId", event.target.value)
-                }
-                value={filters.programTypeId}
-              >
-                <option value="">All</option>
-                {taxonomyState.programTypes.map((programType) => (
-                  <option key={programType.id} value={programType.id}>
-                    {programType.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
+          <div className="field">
+            <label htmlFor="library-year">Year</label>
+            <select
+              id="library-year"
+              onChange={(event) => updateFilter("year", event.target.value)}
+              value={filters.year}
+            >
+              <option value="">All</option>
+              {options.years.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="field">
             <label htmlFor="library-evidence-type">Evidence Type</label>
@@ -386,17 +552,17 @@ export default function LibraryPage() {
               onChange={(event) =>
                 updateFilter(
                   "evidenceType",
-                  event.target.value as "" | EvidenceType | "note",
+                  event.target.value as "" | DatabaseEvidenceType,
                 )
               }
               value={filters.evidenceType}
             >
               <option value="">All</option>
-              <option value="photo">Photo</option>
-              <option value="pdf">PDF</option>
-              <option value="docx">DOCX</option>
-              <option value="xlsx">XLSX</option>
-              <option value="note">Note</option>
+              {evidenceTypeOptions.map((evidenceType) => (
+                <option key={evidenceType.value} value={evidenceType.value}>
+                  {evidenceType.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -417,6 +583,42 @@ export default function LibraryPage() {
               <option value="unverified">Unverified</option>
             </select>
           </div>
+
+          <div className="field">
+            <label htmlFor="library-quality">Quality</label>
+            <select
+              id="library-quality"
+              onChange={(event) =>
+                updateFilter(
+                  "quality",
+                  event.target.value as LibraryUiFilters["quality"],
+                )
+              }
+              value={filters.quality}
+            >
+              {qualityOptions.map((quality) => (
+                <option key={quality.value} value={quality.value}>
+                  {quality.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="library-report-section">Report Section</label>
+            <select
+              id="library-report-section"
+              onChange={(event) => updateFilter("reportSection", event.target.value)}
+              value={filters.reportSection}
+            >
+              <option value="">All</option>
+              {options.reportSections.map((section) => (
+                <option key={section.value} value={section.value}>
+                  {section.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="upload-action-row">
@@ -425,24 +627,33 @@ export default function LibraryPage() {
           </button>
         </div>
 
-        {taxonomyError ? (
+        {optionWarning ? (
           <div className="upload-alert upload-alert-warning" role="status">
-            <strong>Taxonomy filters partially unavailable.</strong>
-            <span>{taxonomyError}</span>
+            <strong>Filter options are limited.</strong>
+            <span>{optionWarning}</span>
+          </div>
+        ) : null}
+
+        {fileActionError ? (
+          <div className="upload-alert upload-alert-error" role="alert">
+            <strong>File action failed.</strong>
+            <span>{fileActionError}</span>
           </div>
         ) : null}
       </div>
 
       <div className="library-summary-row">
+        <span>{count} result(s)</span>
         <span>
-          Showing page {filters.page} of {totalPages}
+          {summary.verified} verified • {summary.missingKeywords} missing keywords •{" "}
+          {summary.missingReportMapping} unmapped
         </span>
-        <span>{count} total item(s)</span>
+        <span>
+          Page {filters.page} of {totalPages}
+        </span>
       </div>
 
-      {isLoading ? (
-        <div className="library-empty-state">Loading evidence library...</div>
-      ) : null}
+      {isLoading ? <div className="library-empty-state">Loading evidence library...</div> : null}
 
       {!isLoading && errorMessage ? (
         <div className="upload-alert upload-alert-error" role="alert">
@@ -451,51 +662,146 @@ export default function LibraryPage() {
         </div>
       ) : null}
 
-      {!isLoading && !errorMessage && libraryRows.length === 0 ? (
-        <div className="library-empty-state">No evidence matched your filters.</div>
+      {!isLoading && !errorMessage && rows.length === 0 ? (
+        <div className="library-empty-state">
+          No evidence matched the current search and filters.
+        </div>
       ) : null}
 
-      {!isLoading && !errorMessage && libraryRows.length > 0 ? (
+      {!isLoading && !errorMessage && rows.length > 0 ? (
         <div className="library-table-wrap">
           <table className="library-table">
             <thead>
               <tr>
-                <th>Title</th>
-                <th>Partner</th>
-                <th>Theme</th>
-                <th>Event Date</th>
-                <th>Quarter</th>
-                <th>Type</th>
-                <th>Verified</th>
-                <th>Created</th>
+                <th>Evidence</th>
+                <th>Metadata</th>
+                <th>Report Sections</th>
+                <th>Status</th>
+                <th>File</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {libraryRows.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <div className="library-primary-cell">
-                      <strong>{row.title}</strong>
-                      {row.notes ? <span>{row.notes}</span> : null}
-                    </div>
-                  </td>
-                  <td>{row.partner_name || row.partner_id}</td>
-                  <td>{row.theme_name || row.theme_id}</td>
-                  <td>{formatDisplayDate(row.event_date)}</td>
-                  <td>
-                    {row.quarter} {row.year}
-                  </td>
-                  <td className="library-uppercase">{row.evidence_type}</td>
-                  <td>
-                    <span
-                      className={`status-pill ${getVerifiedBadgeClass(row.verified)}`}
-                    >
-                      {row.verified ? "Verified" : "Unverified"}
-                    </span>
-                  </td>
-                  <td>{formatDisplayDate(row.created_at)}</td>
-                </tr>
-              ))}
+              {rows.map((row) => {
+                const fileSize = formatFileSize(row.file_size);
+                const hasFile = hasEvidenceLibraryFile(row);
+                const isFileActionBusy = fileActionState?.evidenceId === row.evidence_id;
+                const keywordsPreview = truncateText(row.keywords, 180);
+
+                return (
+                  <tr key={row.evidence_id}>
+                    <td>
+                      <div className="library-primary-cell">
+                        <strong>{row.title}</strong>
+                        {truncateText(row.notes, 220) ? (
+                          <span>{truncateText(row.notes, 220)}</span>
+                        ) : (
+                          <span>No notes provided.</span>
+                        )}
+                        {keywordsPreview ? (
+                          <span>Keywords: {keywordsPreview}</span>
+                        ) : (
+                          <span>Keywords: (missing)</span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="library-primary-cell">
+                        <span>
+                          Partner: {row.partner_name ?? "Unknown partner"}
+                        </span>
+                        <span>Theme: {row.theme_name ?? "Unknown theme"}</span>
+                        {row.location_name ? <span>Location: {row.location_name}</span> : null}
+                        {row.program_type_name ? (
+                          <span>Program type: {row.program_type_name}</span>
+                        ) : null}
+                        <span>Event date: {formatDisplayDate(row.event_date)}</span>
+                        <span>{row.reporting_period_label}</span>
+                        <span className="library-uppercase">{row.evidence_type}</span>
+                      </div>
+                    </td>
+                    <td>
+                      {row.report_section_names ? (
+                        <div className="library-primary-cell">
+                          <span>{row.report_section_names}</span>
+                        </div>
+                      ) : (
+                        <span>Unmapped</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="library-primary-cell">
+                        <div className="library-flag-row">
+                          <span
+                            className={`status-pill ${getVerifiedBadgeClass(row.verified)}`}
+                          >
+                            {row.verified ? "Verified" : "Unverified"}
+                          </span>
+                        </div>
+                        {row.verified_at ? (
+                          <span>Verified at: {formatDisplayDate(row.verified_at)}</span>
+                        ) : null}
+                        {truncateText(row.verification_note, 160) ? (
+                          <span>
+                            Verification note: {truncateText(row.verification_note, 160)}
+                          </span>
+                        ) : null}
+                        <span>Added: {formatDisplayDate(row.created_at)}</span>
+                      </div>
+                    </td>
+                    <td>
+                      {hasFile ? (
+                        <div className="library-primary-cell">
+                          <div className="library-preset-row">
+                            <button
+                              className="button-secondary library-row-action"
+                              disabled={isFileActionBusy}
+                              onClick={() => void handleFileAction(row, "open")}
+                              type="button"
+                            >
+                              {fileActionState?.evidenceId === row.evidence_id &&
+                              fileActionState.mode === "open"
+                                ? "Opening..."
+                                : "Open"}
+                            </button>
+                            <button
+                              className="button-secondary library-row-action"
+                              disabled={isFileActionBusy}
+                              onClick={() => void handleFileAction(row, "download")}
+                              type="button"
+                            >
+                              {fileActionState?.evidenceId === row.evidence_id &&
+                              fileActionState.mode === "download"
+                                ? "Preparing..."
+                                : "Download"}
+                            </button>
+                          </div>
+                          {row.original_filename ? (
+                            <span>{row.original_filename}</span>
+                          ) : null}
+                          {row.file_mime_type || fileSize ? (
+                            <span>
+                              {[row.file_mime_type, fileSize].filter(Boolean).join(" • ")}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span>No file</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="library-primary-cell">
+                        <Link
+                          className="button-secondary library-row-action"
+                          href={`/app/library/${row.evidence_id}`}
+                        >
+                          Open detail
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -1,0 +1,31 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="512"
+  height="512"
+  viewBox="0 0 512 512"
+  fill="none"
+>
+  <defs>
+    <linearGradient id="ci-orange" x1="128" y1="128" x2="384" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffcc33" />
+      <stop offset="0.48" stop-color="#f5a400" />
+      <stop offset="1" stop-color="#d87a00" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="120" fill="#fffdf8" />
+
+  <g transform="translate(256 256) scale(0.92)">
+    <g fill="url(#ci-orange)">
+      <rect x="-33" y="-204" width="66" height="150" rx="22" />
+      <rect x="-33" y="-204" width="66" height="150" rx="22" transform="rotate(45)" />
+      <rect x="-33" y="-204" width="66" height="150" rx="22" transform="rotate(90)" />
+      <rect x="-33" y="-204" width="66" height="150" rx="22" transform="rotate(135)" />
+      <rect x="-33" y="-204" width="66" height="150" rx="22" transform="rotate(180)" />
+      <rect x="-33" y="-204" width="66" height="150" rx="22" transform="rotate(225)" />
+      <rect x="-33" y="-204" width="66" height="150" rx="22" transform="rotate(270)" />
+      <rect x="-33" y="-204" width="66" height="150" rx="22" transform="rotate(315)" />
+    </g>
+  </g>
+</svg>
+

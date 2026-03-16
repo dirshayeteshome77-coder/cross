@@ -1,7 +1,7 @@
 # 00 — GOLD STANDARD SPECIFICATION (FINAL)
 ## CROSS — Central Repository for Organized Stories & Support
 
-> **Purpose (plain language):** CROSS is a secure, single-user web application for Dirshaye (PVSA) that centralizes evidence (photos, Excel, Word/PDF, notes), structures it via metadata tagging, supports verification, accelerates quarterly narrative reporting, and embeds Power BI analytics sourced from Supabase.
+> **Purpose (plain language):** CROSS is a secure, single-user web application for Dirshaye (PVSA) that centralizes evidence (photos, Excel, Word/PDF, notes), structures it via metadata tagging, supports verification, and accelerates quarterly narrative reporting.
 
 ---
 
@@ -23,26 +23,21 @@ Evidence is fragmented across file types and storage locations, making qualitati
 - Evidence Library (search/filter) + evidence detail view.
 - Verification workflow (“Verified by human”).
 - Quarterly Narrative Report Builder (web-structured) aligned to the provided quarterly template.
-- Power BI analytics:
-  - Power BI connects to Supabase SQL (outside the app).
-  - Power BI dashboards/reports embedded in the app via **Publish-to-web iframe** (accepted risk).
 - Settings to manage dropdown lists (partners/themes/locations/program types/report sections).
+- Analytics page that provides an in-app dashboard reading Supabase views (Power BI optional, not required).
 
 ### Out of scope
 - Multi-user roles, complex authorization, and RLS architectures.
 - External integrations (Email, Telegram, Kobo, SharePoint/Drive sync, etc.).
-- Any additional tech stack beyond: Web app + Supabase + Power BI + GitHub + Vercel.
+- Any additional tech stack beyond: Web app + Supabase + GitHub + Vercel (Power BI optional).
 - AI services/APIs (unless explicitly approved later as a stack change).
 
 ### Assumptions & dependencies
 - Single primary user (Dirshaye).
 - Supabase project exists and is accessible.
-- Power BI can connect to Supabase SQL and reports can be published to web.
-- **Risk accepted:** Publish-to-web produces a shareable/public link.
 
 ### Definition of Done (global)
 - End-to-end flows work: sign in → upload → tag → search/filter → verify → build quarterly draft → export.
-- Power BI iframe loads inside the app and reflects Supabase data model.
 - Spec, schema, and setup docs exist in-repo.
 
 ---
@@ -57,14 +52,15 @@ Evidence is fragmented across file types and storage locations, making qualitati
 - Retrieve verified evidence fast for reporting.
 - Synthesize narrative by quarter/partner/theme.
 - Track verification readiness.
-- Review analytics in Power BI embedded views.
 
 ---
 
 ## 3) Functional requirements (modules)
 
 ### A) Authentication (simple)
-- Email + password sign-in.
+- Email + password sign-in only.
+- User access is provisioned in Supabase outside the app.
+- No self-serve sign-up, Google OAuth, or other social login in MVP.
 - Full permissions after login (single-user).
 
 ### B) Evidence intake (web forms)
@@ -94,6 +90,7 @@ Must:
 
 ### F) Quarterly Narrative Report Builder (web-structured)
 Based on the uploaded quarterly report template.
+- Exact field structure is locked in `docs/01_QUARTERLY_REPORT_BUILDER.md`.
 - Report header: quarter selector, date range, optional scope filters (partner/theme), Save Draft, Export, View Evidence Used.
 - Sections:
   1. Country Summary (External + Internal context) + evidence references.
@@ -110,14 +107,10 @@ Based on the uploaded quarterly report template.
 - Pre-filled structured skeleton + suggested evidence lists based on filters + report-section mapping.
 - User writes/edits narrative content in web form.
 
-### G) Analytics (Power BI)
-- Power BI connects to Supabase SQL (outside app).
-- Power BI report is embedded via Publish-to-web iframe on the Analytics page.
-- App stores embed URL in `NEXT_PUBLIC_POWERBI_EMBED_URL`.
-
-### H) Settings (taxonomy management)
+### G) Settings (taxonomy management)
 Manage dropdown lists:
-- partners, themes, locations, program types, report sections, evidence types.
+- partners, themes, locations, program types, and report sections.
+- Evidence types remain fixed schema-backed values and are shown as reference only in Settings; they are not CRUD-managed in MVP.
 
 ---
 
@@ -125,9 +118,8 @@ Manage dropdown lists:
 
 - Performance: fast filtering/search for ~300 items (scale to low-thousands).
 - Security: HTTPS (Vercel), secrets via env vars.
-- Privacy: Publish-to-web is public; mitigate by limiting dashboards to aggregated/non-sensitive metrics.
 - Reliability: clear error handling; no silent failures.
-- Maintainability: documented schema, views, and slice workflow.
+- Maintainability: documented schema, migrations, and slice workflow.
 
 ---
 
@@ -139,8 +131,8 @@ Left menu:
 - Evidence Library
 - Verification
 - Quarterly Report Builder
-- Analytics (Power BI)
 - Settings
+- Analytics
 
 ---
 
@@ -190,27 +182,12 @@ Storage:
 
 ---
 
-## 8) Power BI analytics spec (high level)
+## 8) Slices and delivery plan
 
-- Data source: Supabase SQL.
-- Use curated SQL views for clean modeling:
-  - vw_evidence_flat, vw_verification_summary, vw_quarter_summary
-- Embed: Publish-to-web iframe inside app.
-
----
-
-## 9) Slices and delivery plan
-
-Slice 0: Spec lock + schema finalize + views draft
+Slice 0: Spec lock + schema finalize + migration contract
 Slice 1: App shell + sign-in + left nav
 Slice 2: Evidence intake + Supabase Storage upload
 Slice 3: Evidence library + search + filters
 Slice 4: Evidence detail + verification queue
 Slice 5: Quarterly report builder (all sections)
-Slice 6: Power BI views + publish-to-web embed page
-Slice 7: Settings (taxonomy CRUD) + polish + docs
-
----
-
-## 10) Risks (accepted)
-- Publish-to-web link is shareable/public. Mitigate by aggregating and excluding sensitive details in dashboards.
+Slice 6: Settings (taxonomy CRUD + evidence-type reference) + polish + docs

@@ -1,7 +1,6 @@
 const publicEnv = {
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-  powerBiEmbedUrl: process.env.NEXT_PUBLIC_POWERBI_EMBED_URL ?? "",
 } as const;
 
 export type PublicEnvKey = keyof typeof publicEnv;
@@ -25,11 +24,6 @@ export function getEnvChecklist() {
       key: "supabaseAnonKey" as const,
       label: "Supabase anon key",
       configured: isPublicEnvConfigured("supabaseAnonKey"),
-    },
-    {
-      key: "powerBiEmbedUrl" as const,
-      label: "Power BI embed URL",
-      configured: isPublicEnvConfigured("powerBiEmbedUrl"),
     },
   ];
 }

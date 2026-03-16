@@ -6,7 +6,20 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "import-drive-check": "tsx scripts/importDriveEvidenceCheck.ts",
+    "import-drive": "tsx scripts/importDriveEvidence.ts",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\"",
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test e2e/smoke.spec.ts",
+    "test:e2e:north-star": "playwright test e2e/north-star-benchmark.spec.ts",
+    "test:e2e:signoff": "playwright test e2e/smoke.spec.ts e2e/north-star-benchmark.spec.ts",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:install": "playwright install chromium",
+    "health:report": "tsx scripts/auditReportHealth.ts",
+    "reports:provision": "tsx scripts/provisionReportReadiness.ts",
+    "docs:handbook:screenshots": "node scripts/capture-training-handbook.mjs",
+    "check": "npm run lint && npm run test && npm run build"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.98.0",
@@ -15,11 +28,35 @@
     "react-dom": "^19.2.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@types/node": "^20.19.35",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "dotenv": "^17.3.1",
     "eslint": "^9.39.3",
     "eslint-config-next": "^16.1.6",
+    "tsx": "^4.20.6",
     "typescript": "^5.9.3"
-  }
+  },
+  "overrides": {
+    "flatted": "^3.4.0"
+  },
+  "description": "CROSS is a single-user internal web application for evidence capture, synthesis, and quarterly narrative reporting, backed by Supabase (SQL + Storage).",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "lib": "lib",
+    "test": "tests"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dirshayeteshome77-coder/cross.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/dirshayeteshome77-coder/cross/issues"
+  },
+  "homepage": "https://github.com/dirshayeteshome77-coder/cross#readme"
 }

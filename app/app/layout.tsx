@@ -15,7 +15,12 @@ export default function AppLayout({
           <aside className="sidebar">
             <div className="brand-block">
               <div aria-hidden="true" className="brand-mark">
-                C
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  alt=""
+                  className="brand-logo"
+                  src="/brand/crossroads-international-logo.svg"
+                />
               </div>
               <div>
                 <h1>CROSS</h1>
@@ -27,8 +32,8 @@ export default function AppLayout({
 
             <div className="sidebar-footer">
               <div className="sidebar-note">
-                Slice 1 includes the app shell, mock access control, and route
-                placeholders only.
+                CROSS now uses Supabase session auth for `/app/*` access.
+                Feature modules will continue to expand slice by slice.
               </div>
               <SignOutButton />
             </div>

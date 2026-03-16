@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, startTransition, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { isMockAuthed, setMockAuthed } from "@/lib/mock-auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type SignInFormProps = {
   nextPath?: string;
@@ -13,26 +13,58 @@ export function SignInForm({ nextPath }: SignInFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const supabase = useMemo(() => getSupabaseBrowserClient(), []);
+
+  const targetPath =
+    nextPath && nextPath.startsWith("/app/") ? nextPath : "/app/home";
 
   useEffect(() => {
-    if (isMockAuthed()) {
-      router.replace("/app/home");
-    }
-  }, [router]);
+    let isActive = true;
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    void supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!isActive || error) {
+          return;
+        }
+
+        if (data.session) {
+          router.replace(targetPath);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      isActive = false;
+    };
+  }, [router, supabase, targetPath]);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
-    setMockAuthed(true);
+    setErrorMessage(null);
 
-    const targetPath =
-      nextPath && nextPath.startsWith("/app/")
-        ? nextPath
-        : "/app/home";
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-    startTransition(() => {
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+
       router.replace(targetPath);
-    });
+      router.refresh();
+    } catch {
+      setErrorMessage(
+        "Authentication failed due to a network or configuration error.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -65,9 +97,15 @@ export function SignInForm({ nextPath }: SignInFormProps) {
       </div>
 
       <p className="helper">
-        Slice 1 uses a temporary localStorage login so the protected app shell can
-        be reviewed before Supabase auth is wired in.
+        Sign in with the email/password account created for CROSS.
       </p>
+
+      {errorMessage ? (
+        <div className="upload-alert upload-alert-error" role="alert">
+          <strong>Authentication failed.</strong>
+          <span>{errorMessage}</span>
+        </div>
+      ) : null}
 
       <button className="button-primary" disabled={isSubmitting} type="submit">
         {isSubmitting ? "Signing in..." : "Sign in"}

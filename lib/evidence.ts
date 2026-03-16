@@ -1,33 +1,47 @@
-import type { EvidenceType, QuarterLabel } from "@/lib/supabase/types";
+import type {
+  DatabaseEvidenceType,
+  QuarterLabel,
+} from "@/lib/supabase/types";
 
 export const EVIDENCE_BUCKET = "evidence";
 
 export const EVIDENCE_TYPE_OPTIONS: Array<{
-  value: EvidenceType;
+  value: DatabaseEvidenceType;
   label: string;
   accept: string;
+  requiresFile: boolean;
 }> = [
   {
     value: "photo",
     label: "Photo",
     accept: "image/*,.heic,.heif",
+    requiresFile: true,
   },
   {
     value: "pdf",
     label: "PDF",
     accept: ".pdf,application/pdf",
+    requiresFile: true,
   },
   {
     value: "docx",
     label: "Word (.docx)",
     accept:
       ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    requiresFile: true,
   },
   {
     value: "xlsx",
     label: "Excel (.xlsx)",
     accept:
       ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    requiresFile: true,
+  },
+  {
+    value: "note",
+    label: "Note (no file)",
+    accept: "",
+    requiresFile: false,
   },
 ] as const;
 
@@ -95,8 +109,12 @@ export function buildEvidenceStoragePath(input: {
 
 export function validateFileForEvidenceType(
   file: File | null,
-  evidenceType: EvidenceType,
+  evidenceType: DatabaseEvidenceType,
 ) {
+  if (evidenceType === "note") {
+    return null;
+  }
+
   if (!file) {
     return "A file is required for this evidence type.";
   }

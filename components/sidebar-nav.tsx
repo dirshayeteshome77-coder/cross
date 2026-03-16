@@ -11,7 +11,8 @@ export function SidebarNav() {
     <nav aria-label="Primary">
       <ul className="nav-list">
         {appNavItems.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive =
+            pathname === item.href || pathname.startsWith(`${item.href}/`);
 
           return (
             <li key={item.href}>

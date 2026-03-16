@@ -14,9 +14,9 @@ export function getSupabaseBrowserClient() {
     requirePublicEnv("supabaseAnonKey"),
     {
       auth: {
-        autoRefreshToken: false,
+        autoRefreshToken: true,
         detectSessionInUrl: false,
-        persistSession: false,
+        persistSession: true,
       },
     },
   );

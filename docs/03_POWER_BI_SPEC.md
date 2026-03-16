@@ -1,33 +1,46 @@
-# 03 — POWER BI SPEC (v1)
-## Data source
-Power BI connects to Supabase SQL (outside the app).
+# 03 — POWER BI SPEC
 
-## Recommended views
-Create these views in Supabase to simplify Power BI modeling:
+## Purpose
+Define the approved Power BI integration boundary for CROSS.
 
-### vw_evidence_flat
-- evidence_items joined to partners/themes/locations/program_types
-- includes derived quarter/year
-- includes verified flag
+## Scope
+- Power BI reads Supabase SQL outside the app.
+- CROSS does not build a separate analytics engine.
+- CROSS only embeds the approved Power BI Publish-to-web report at `/app/analytics`.
 
-### vw_verification_summary
-- totals, verified counts, verification rate by quarter/partner/theme
+## Approved stack
+- Next.js
+- Supabase
+- Power BI
+- GitHub
+- Vercel
 
-### vw_quarter_summary
-- counts by quarter/year and category breakdowns
+## Data contract
+Power BI should read these curated SQL views from Supabase:
+- `vw_evidence_flat`
+- `vw_verification_summary`
+- `vw_quarter_summary`
 
-## Suggested visuals (MVP)
-- Total evidence items
-- Verified vs unverified
-- Evidence by partner
-- Evidence by theme
-- Evidence by location
-- Evidence by quarter/year
-- Evidence mapped to report sections
+These views are defined in `db/views.sql`.
 
-## Embedding in CROSS
-Use Power BI **Publish to web** and paste the iframe URL into:
-- `.env` / Vercel env: `NEXT_PUBLIC_POWERBI_EMBED_URL`
+## App contract
+- The analytics page route is `/app/analytics`.
+- The page reads `NEXT_PUBLIC_POWERBI_EMBED_URL`.
+- If the URL is present and valid, CROSS renders the Power BI iframe.
+- If the URL is missing, CROSS shows a clean "not connected yet" state.
+- If the URL is invalid, CROSS shows a clean invalid-config state.
 
-## Risk note
-Publish-to-web is shareable/public. Prefer aggregated metrics; avoid sensitive narrative/personal data in the report.
+## Explicit non-goals
+- No custom analytics database inside CROSS
+- No new BI tool inside CROSS
+- No duplicated analytics logic in the app
+- No report authoring inside Power BI
+
+## Live setup checklist
+1. Apply `db/schema.sql`
+2. Apply all files in `db/migrations/`
+3. Apply `db/views.sql`
+4. Create the `evidence` bucket
+5. Seed taxonomy rows with `db/seed_template.sql`
+6. Build and publish the Power BI report
+7. Paste the Publish-to-web iframe URL into `NEXT_PUBLIC_POWERBI_EMBED_URL`
